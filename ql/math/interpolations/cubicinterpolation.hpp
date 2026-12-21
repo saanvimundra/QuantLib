@@ -623,9 +623,18 @@ namespace QuantLib {
                                 tmp_[0]    = ((2.0*dx_[   0]+dx_[   1])*S_[   0] - dx_[   0]*S_[   1]) / (dx_[   0]+dx_[   1]);
                                 tmp_[n_-1] = ((2.0*dx_[n_-2]+dx_[n_-3])*S_[n_-2] - dx_[n_-2]*S_[n_-3]) / (dx_[n_-2]+dx_[n_-3]);
                                 break;
-                            case CubicInterpolation::Akima:
-                                tmp_[0] = (std::abs(S_[1]-S_[0])*2*S_[0]*S_[1]+std::abs(2*S_[0]*S_[1]-4*S_[0]*S_[0]*S_[1])*S_[0])/(std::abs(S_[1]-S_[0])+std::abs(2*S_[0]*S_[1]-4*S_[0]*S_[0]*S_[1]));
-                                tmp_[1] = (std::abs(S_[2]-S_[1])*S_[0]+std::abs(S_[0]-2*S_[0]*S_[1])*S_[1])/(std::abs(S_[2]-S_[1])+std::abs(S_[0]-2*S_[0]*S_[1]));
+                            case CubicInterpolation::Akima: {
+                                // two extra slopes on each side, extended linearly
+                                Real Sm1 = 2.0*S_[0]-S_[1], Sm2 = 2.0*Sm1-S_[0];
+                                Real Sn = 2.0*S_[n_-2]-S_[n_-3], Sn1 = 2.0*Sn-S_[n_-2];
+                                auto akima = [](Real sm2, Real sm1, Real s0, Real s1) -> Real {
+                                    Real w1 = std::abs(s1-s0), w2 = std::abs(sm1-sm2);
+                                    if (w1+w2 == 0.0)
+                                        return (sm1+s0)/2.0;
+                                    return (w1*sm1+w2*s0)/(w1+w2);
+                                };
+                                tmp_[0] = akima(Sm2, Sm1, S_[0], S_[1]);
+                                tmp_[1] = akima(Sm1, S_[0], S_[1], S_[2]);
                                 for (Size i=2; i<n_-2; ++i) {
                                     if ((S_[i-2]==S_[i-1]) && (S_[i]!=S_[i+1]))
                                         tmp_[i] = S_[i-1];
@@ -638,9 +647,10 @@ namespace QuantLib {
                                     else
                                         tmp_[i] = (std::abs(S_[i+1]-S_[i])*S_[i-1]+std::abs(S_[i-1]-S_[i-2])*S_[i])/(std::abs(S_[i+1]-S_[i])+std::abs(S_[i-1]-S_[i-2]));
                                  }
-                                 tmp_[n_-2] = (std::abs(2*S_[n_-2]*S_[n_-3]-S_[n_-2])*S_[n_-3]+std::abs(S_[n_-3]-S_[n_-4])*S_[n_-2])/(std::abs(2*S_[n_-2]*S_[n_-3]-S_[n_-2])+std::abs(S_[n_-3]-S_[n_-4]));
-                                 tmp_[n_-1] = (std::abs(4*S_[n_-2]*S_[n_-2]*S_[n_-3]-2*S_[n_-2]*S_[n_-3])*S_[n_-2]+std::abs(S_[n_-2]-S_[n_-3])*2*S_[n_-2]*S_[n_-3])/(std::abs(4*S_[n_-2]*S_[n_-2]*S_[n_-3]-2*S_[n_-2]*S_[n_-3])+std::abs(S_[n_-2]-S_[n_-3]));
-                                 break;
+                                tmp_[n_-2] = akima(S_[n_-4], S_[n_-3], S_[n_-2], Sn);
+                                tmp_[n_-1] = akima(S_[n_-3], S_[n_-2], Sn, Sn1);
+                                break;
+                            }
                             case CubicInterpolation::Kruger:
                                 // intermediate points
                                 for (Size i=1; i<n_-1; ++i) {

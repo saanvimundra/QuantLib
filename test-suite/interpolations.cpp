@@ -1102,6 +1102,53 @@ BOOST_AUTO_TEST_CASE(testAkimaWithFewPoints) {
         QL_CHECK_CLOSE(f(x4[i]), y4[i], 1.0e-12);
 }
 
+BOOST_AUTO_TEST_CASE(testAkimaEndSlopes) {
+
+    BOOST_TEST_MESSAGE("Testing Akima interpolation near the end points...");
+
+    // Akima extends the slopes linearly past each end, i.e.
+    // S[-1] = 2 S[0] - S[1] and S[-2] = 2 S[-1] - S[0].
+    // Reference values from scipy.interpolate.Akima1DInterpolator.
+    const Real x[6] = { 0.5, 1.0, 2.5, 3.0, 5.0, 7.5 };
+    const Real y[6] = { 1.0, 1.8, 1.2, 2.5, 2.2, 3.1 };
+    const Real expectedDerivatives[6] = {
+        2.6, 0.8, 0.863157894736842, 0.24957264957265, 0.28021472392638, 0.615
+    };
+    const Real t[5] = { 0.75, 1.5, 2.75, 4.0, 6.0 };
+    const Real expectedValues[5] = {
+        1.5125, 1.72631578947368, 1.88834907782276, 2.34233948141157, 2.4700773006135
+    };
+
+    AkimaCubicInterpolation f(std::begin(x), std::end(x), std::begin(y));
+    for (Size i=0; i<6; ++i)
+        QL_CHECK_CLOSE(f.derivative(x[i]), expectedDerivatives[i], 1.0e-10);
+    for (Size i=0; i<5; ++i)
+        QL_CHECK_CLOSE(f(t[i]), expectedValues[i], 1.0e-10);
+
+    // the interpolation must scale with the data
+    std::vector<Real> y10(std::begin(y), std::end(y));
+    for (Real& v : y10)
+        v *= 10.0;
+    AkimaCubicInterpolation g(std::begin(x), std::end(x), y10.begin());
+    for (Real s : t)
+        QL_CHECK_CLOSE(g(s), 10.0*f(s), 1.0e-10);
+
+    // a flat first segment used to give 0/0 at the second node
+    const Real x2[5] = { 0.0, 1.0, 2.0, 3.0, 4.0 };
+    const Real y2[5] = { 1.0, 1.0, 2.0, 3.0, 5.0 };
+    AkimaCubicInterpolation h(std::begin(x2), std::end(x2), std::begin(y2));
+    QL_CHECK_CLOSE(h(0.5), 0.8125, 1.0e-12);
+    QL_CHECK_CLOSE(h(1.0), 1.0, 1.0e-12);
+    QL_CHECK_CLOSE(h(1.5), 1.5, 1.0e-12);
+    QL_CHECK_CLOSE(h(3.5), 3.8125, 1.0e-12);
+
+    // straight-line data must be reproduced exactly
+    const Real y3[5] = { 1.0, 3.0, 5.0, 7.0, 9.0 };
+    AkimaCubicInterpolation l(std::begin(x2), std::end(x2), std::begin(y3));
+    for (Real s : { 0.25, 1.5, 3.75 })
+        QL_CHECK_CLOSE(l(s), 1.0 + 2.0*s, 1.0e-12);
+}
+
 BOOST_AUTO_TEST_CASE(testNotAKnotWithFewPoints) {
 
     BOOST_TEST_MESSAGE("Testing not-a-knot spline with few points...");
